@@ -21,15 +21,12 @@ import (
 //
 // Every other backend is a `~/.config/scruff/adapters/runtime/<id>.toml` the
 // caller writes, and that stays the mechanism: this file is one adapter's worth
-// of default, not a new seam. It exists because of what §5.5's three-argv
-// contract costs the person who has nothing yet. A container backend is one
-// `container run -d` per verb and fits the TOML exactly; tart does not — the
-// setup step is clone, boot headless in the background, wait for an IP, then
-// wait for a shell on it, which is four commands and two loops. So the first
-// standalone user's route to "give this lane its own macOS" was: read SPEC.md
-// §5.5, discover the argv slots can't hold a multi-step dance, write a shell
-// script, write a TOML pointing at it, THEN run the verb. Every one of them
-// would write the same script. scruff already knows how it goes.
+// of default, not a new seam. It exists because tart does not fit §5.5's
+// three-argv contract. A container backend is one `container run -d` per verb;
+// tart's setup is clone, boot headless in the background, wait for an IP, then
+// wait for a shell on it — four commands and two loops, which no argv slot
+// holds. Without this, every standalone user writes the same script, and a TOML
+// pointing at it, before their first VM.
 //
 // So `--backend tart` works with no config on any machine that has `tart`
 // installed, and a TOML with that id still wins if one exists — which is how a
@@ -38,7 +35,7 @@ import (
 // eject tart` prints the equivalent TOML to start from.
 //
 // Deliberately still explicit: nothing here runs from create or reap. A lane
-// gets a VM when somebody asks for one, the same as before.
+// gets a VM only when somebody asks for one.
 
 // tartVM is the guest name for a lane. `scruff-` prefixed so `tart list` says
 // which VMs are lanes and which are the user's own, and so teardown can never
