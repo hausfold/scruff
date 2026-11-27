@@ -49,21 +49,14 @@ import (
 // served from landed.go's disk cache), independent of the registry watch.
 //
 // `landed` and `post_merge_ahead` are a different gap, and NOT one
-// pollInterval papers over: they change at the forge, and nothing local — not
-// the registry, not the filesystem — fires when a PR merges. The honest way
-// to surface that would be a `gh` poll on its OWN timer, and that is
-// deliberately NOT what v1 does: the first consumer is one long-running
-// `watch` per box, across however many lanes and repos it's holding leases
-// for, and a forge poll baked into the stream multiplies by every one of
-// them for as long as the process runs. That is a rate-limit generator, not
-// a feature — pollInterval avoids it by hitting only local git and the
-// existing disk-cached forge lookup, never issuing a fresh `gh` call on its
-// own account. A consumer that wants fresher landedness than the cache still
-// polls `scruff --json` at whatever cadence it can afford. A forge-derived
-// event family is additive later — new `kind` values, `source: "forge"` on
-// the events that carry them — and every field that choice needs (`source`,
-// `capabilities`) is already in this schema so that day doesn't cost a
-// schema bump. See watchEvent's doc comment.
+// pollInterval papers over: they change at the forge, and nothing local fires
+// when a PR merges. watch deliberately issues no `gh` call of its own — one
+// long-running stream per box, polling the forge for every lane it holds, is a
+// rate-limit generator (SPEC.md §14.4 has the whole argument). pollInterval
+// reads only local git and landed.go's disk-cached forge answers; a consumer
+// wanting fresher landedness polls `scruff --json` at its own cadence. A
+// forge-derived event family is additive later, and `source` and
+// `capabilities` are already in the schema so that day costs no bump.
 func (e *Env) Watch(args []string) error {
 	for _, a := range args {
 		// Accepted for spelling symmetry with `scruff list --json` — watch has
@@ -145,7 +138,7 @@ func (e *Env) Watch(args []string) error {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 
-	// The filesystem-only backstop — see the package doc comment for the gap
+	// The filesystem-only backstop — see Watch's doc comment for the gap
 	// this covers (an unlanded pane closing never touches the registry).
 	// Ticks are independent of the registry watch/debounce below; a rescan is
 	// idempotent (diffLanes emits nothing when nothing changed), so an
@@ -252,9 +245,9 @@ type watchHello struct {
 //	changed  same identity, still present, something else about it differs
 //	         from the last line this stream sent for it: agent, dirty,
 //	         landed, post_merge_ahead, or last_commit
-//	warning  a degraded-mode line — the same messages `warnings[]` carries
-//	         under --json, pushed here because a stream reader has no
-//	         envelope to poll for them
+//	warning  a degraded-mode line, pushed because a stream reader has no
+//	         envelope to poll; today only an fsnotify error on the registry
+//	         directory (Env's `warnings[]` are not re-sent here)
 //
 // seq is a monotonic counter over the WHOLE stream — hello included, every
 // kind consumes one — so a consumer fanning this out over its own transport
@@ -264,13 +257,10 @@ type watchHello struct {
 // happened at the source — for a registry mutation those are the same thing
 // to within the debounce window; they will not be, later, for a forge event.
 //
-// source names which provider produced the event. v1 only ever writes
-// "registry" — see the package doc comment above Watch for why forge-derived
-// events are out of scope for this pass — but the field is here now so a
-// later `kind` (say, "landed") can carry `source: "forge"` and be
-// distinguishable from day one, without every consumer needing a schema bump
-// to tell the two families apart. Absent on "ready", which names no lane and
-// no provider.
+// source names which provider produced the event: only ever "registry" today
+// (Watch's doc comment says why), there so a later forge `kind` can carry
+// `source: "forge"` without a schema bump. Absent on "ready" and "warning",
+// which name no lane.
 type watchEvent struct {
 	Kind    string    `json:"kind"`
 	Seq     int       `json:"seq"`
