@@ -40,15 +40,15 @@ type Config struct {
 	Agent string
 
 	// Namer is the top-level `namer = "claude"` key: the id of the adapter
-	// that turns a lane's first-turn task into the lane's name. Empty — the
-	// default, and what every install had before this key existed — means an
-	// unnamed lane keeps taking a random word pair. See SPEC.md §5.6.
+	// that turns a lane's first-turn task into the lane's name. Empty, the
+	// default, means an unnamed lane keeps taking a random word pair. See
+	// SPEC.md §5.6.
 	Namer string
 
 	// NameMax is the top-level `name_max = "46"` key: the longest lane KEY —
 	// `scruff/<repo>/<lane>`, the spelling askKey writes and the one a lane
 	// backend joins on — that this machine can carry, in bytes. 0, the
-	// default and what every install had before this key existed, is no cap.
+	// default, is no cap.
 	//
 	// It is a number about the BACKEND, not about taste. haus renders that key
 	// as a zmx session name (`scruff.<repo>.<lane>`, the same length), and zmx
@@ -67,8 +67,7 @@ type Config struct {
 	NameMax int
 
 	// Hooks maps a seam name to the argv scruff runs for it. Absent means "use
-	// the built-in", which is what an empty config gets and therefore what
-	// every scruff install had before hooks existed.
+	// the built-in", which is what an empty config gets.
 	Hooks map[string][]string
 
 	// Path is where this came from, or "" when no config file was found. Only
@@ -81,8 +80,9 @@ type Config struct {
 // required configuration.
 const (
 	// HookAgent answers "which client should this new lane open in?".
-	// stdout: the client id. Built-in: the `agent` config key, then SCRUFF_AGENT,
-	// then claude.
+	// stdout: {"agent": "<client id>"} — a bare id is not read. SCRUFF_AGENT
+	// outranks the hook; below it come the `agent` config key,
+	// HAUS_AGENT_DEFAULT, then claude (defaultAgent, internal/commands/env.go).
 	HookAgent = "agent"
 
 	// HookLanded answers "has this branch's work reached the default branch?".
@@ -285,10 +285,8 @@ func decode(s string) map[string]any {
 // ABOVE the operator's config key. A hook that wants the client scruff was about
 // to run has SCRUFF_COMMAND, which is the resolved invocation rather than an id.
 //
-// Renaming any of the three would break something that already exists.
-//
-// The three collisions above apply identically to the prefix, and the test
-// asserts SCRUFF_STATE and SCRUFF_AGENT stay absent for exactly that reason.
+// Renaming any of the three would break something that already exists, and
+// the test asserts SCRUFF_STATE and SCRUFF_AGENT stay absent.
 func hookEnv(hook string, payload map[string]string) []string {
 	env := []string{"SCRUFF_HOOK=" + hook}
 	for k, v := range payload {
@@ -332,10 +330,10 @@ func Dir() string {
 //
 // The parser is a deliberate subset of TOML rather than a dependency: top-level
 // `key = "string"`, a `[hooks]` table, and values that are either a string or
-// an array of strings. scruff stays dependency-free through 0.1 (go.mod says so),
-// and this file has no syntax worth a parser beyond that. A line it cannot
-// understand is SKIPPED with a warning rather than fatal: a config typo must
-// not be able to stop a pane from opening.
+// an array of strings. go.mod admits a dependency only once it crosses the
+// threshold, and a TOML parser hasn't: this file has no syntax worth one. A
+// line it cannot understand is SKIPPED with a warning rather than fatal: a
+// config typo must not be able to stop a pane from opening.
 func Load() (*Config, []string) {
 	cfg := &Config{Hooks: map[string][]string{}}
 	dir := Dir()

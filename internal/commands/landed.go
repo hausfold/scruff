@@ -37,7 +37,7 @@ type Verdict struct {
 }
 
 // forgeTimeout bounds every forge call. A stalled network must never hang a
-// pane's teardown — the remove hook runs while zellij waits.
+// pane's teardown — the remove hook runs while the pane waits on it.
 const forgeTimeout = 6 * time.Second
 
 // cacheTTL is how long a forge answer is reused. `reap` sets it to 0: a sweep
@@ -92,9 +92,8 @@ func (e *Env) builtinLanded(main, branch string) Verdict {
 	if gitx.IsAncestor(main, branch, base) {
 		// …but ancestry alone cannot tell WORK THAT LANDED from work that never
 		// existed. A lane cut from main seconds ago is trivially an ancestor of
-		// it, so the freshest possible branch got the same "landed, certain"
-		// verdict as one whose PR merged an hour ago — and every consumer that
-		// renders a verdict rendered a brand-new lane as `merged`.
+		// it, and without this check every consumer that renders a verdict
+		// would show a brand-new lane as `merged`.
 		//
 		// The two are still both REAPABLE (there is nothing on either to lose),
 		// so Landed stays true and the sweep is untouched; what separates them
@@ -150,9 +149,9 @@ func (e *Env) builtinLanded(main, branch string) Verdict {
 // `branch: Created from …`.
 //
 // The inverted reflog test is reflogOnlyCreation's. Uncertainty resolves to
-// false here — "not fresh", i.e. the old `ancestry` answer — because the cost of
-// guessing wrong is a display that says `merged` where it could have said
-// `fresh`, which is exactly where this ladder was before. neverWorkedOn is the
+// false here — "not fresh", i.e. plain `ancestry` — because the cost of
+// guessing wrong is only a display that says `merged` where it could have said
+// `fresh`. neverWorkedOn is the
 // same question asked by the code that DELETES, and resolves it the other way.
 func neverDiverged(main, base, branch string) bool {
 	if carriesCommits(main, base, branch) {
@@ -279,8 +278,9 @@ var mergeInfoRe = regexp.MustCompile(`^(\S+)\s+(\S+)\s+(\d+)`)
 // mergedPR asks the forge for this branch's merged PR: its state, the SHA it
 // merged, and its number.
 //
-// The argv is GitHub-shaped and hardcoded for 0.1; it becomes one forge adapter
-// TOML in 0.2 (SPEC.md §5.4), which is why the shape is kept in one place.
+// The argv is GitHub-shaped and hardcoded. SPEC.md §5.4 specs it as a forge
+// adapter (still on §5's roadmap table), which is why the shape is kept in one
+// place.
 func (e *Env) mergedPR(main, branch string) (state, headOID string, pr int) {
 	slug, err := gitx.RemoteSlug(main)
 	if err != nil || slug == "" {
@@ -298,8 +298,9 @@ func (e *Env) mergedPR(main, branch string) (state, headOID string, pr int) {
 	return m[1], m[2], n
 }
 
-// forgeCachePath is where one forge answer is memoised. Dot-prefixed so the
-// $BASE/*/* worktree globs never see it.
+// forgeCachePath is where one forge answer is memoised. Dot-prefixed to stay
+// out of a person's `ls $BASE`. discover's `$BASE/*/*` glob does match it (Go's
+// `*` matches a leading dot); it skips the entry because there is no `.git`.
 func (e *Env) forgeCachePath(key string) string {
 	safe := strings.Map(func(r rune) rune {
 		switch {
